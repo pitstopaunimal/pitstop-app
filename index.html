@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Pit Stop Aunimal</title>
+<meta name="theme-color" content="#035E95">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-180.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Pit Stop">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<style>
+  :root { --azul:#035E95; --amarelo:#F5C400; --tinta:#10202E; --cinza:#5B6B78; --linha:#DDE3E8; --fundo:#F4F6F8; --verde:#1B8A4B; --vermelho:#C0392B; }
+  * { box-sizing:border-box; }
+  html,body { margin:0; background:var(--fundo); color:var(--tinta); font:16px/1.4 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; overscroll-behavior-y:contain; }
+  header { background:var(--azul); color:#fff; padding:calc(10px + env(safe-area-inset-top)) 16px 10px; display:flex; align-items:center; gap:10px; position:sticky; top:0; z-index:2; }
+  header img { width:36px; height:36px; border-radius:8px; }
+  header b { font-size:17px; } header small { opacity:.85; margin-left:auto; font-size:12px; }
+  main { padding:16px; max-width:640px; margin:0 auto; }
+  .card { background:#fff; border:1px solid var(--linha); border-radius:12px; padding:14px; margin-bottom:12px; }
+  h2 { margin:0 0 8px; font-size:17px; }
+  input,button { font:inherit; }
+  input { width:100%; padding:12px; border:1px solid var(--linha); border-radius:10px; background:#fff; }
+  button { padding:12px 14px; border:0; border-radius:10px; background:var(--azul); color:#fff; font-weight:600; }
+  button.sec { background:#fff; color:var(--azul); border:1px solid var(--azul); }
+  .linha { display:flex; gap:8px; align-items:center; }
+  .linha > * { flex:1; }
+  .item { display:flex; gap:10px; padding:10px 0; border-top:1px solid var(--linha); }
+  .item:first-child { border-top:0; }
+  .hora { font-weight:700; min-width:48px; }
+  .st { font-size:12px; padding:2px 8px; border-radius:99px; background:#EEF2F5; color:var(--cinza); align-self:flex-start; white-space:nowrap; }
+  .st.concluido { background:#E3F4EA; color:var(--verde); } .st.andamento { background:#FFF6CC; color:#7A5C00; }
+  .med { font-size:14px; color:var(--cinza); }
+  .med b { color:var(--tinta); }
+  .ok { color:var(--verde); } .ruim { color:var(--vermelho); }
+  .aviso { font-size:13px; color:var(--cinza); }
+  #instalar { display:none; }
+</style>
+</head>
+<body>
+<header><img src="icon-192.png" alt=""><b>Pit Stop Aunimal</b><small>prova do app próprio</small></header>
+<main id="app"></main>
+<script>
+/* PROVA DO CAMINHO B (01/12/2026): a página fica fora do Google e conversa com a planilha pelo mesmo endereço do app atual.
+   Não grava nada: só lê o Hoje e mede o tempo. */
+const API = "https://script.google.com/macros/s/AKfycbzEVS2KxF1btWZsB9eu40rrseIomLAok9DDrgyuhBIm3SGcL4o0fx0fi0jo9ORqrYvSsg/exec";
+const $ = s => document.querySelector(s);
+const app = $("#app");
+let PIN = ""; try { PIN = localStorage.getItem("pb_pin") || ""; } catch (e) {}
+let pedidoInstalar = null;
+window.addEventListener("beforeinstallprompt", e => { e.preventDefault(); pedidoInstalar = e; const b = $("#instalar"); if (b) b.style.display = "block"; });
+
+function hojeISO(off) { const d = new Date(Date.now() + (off || 0) * 864e5 - new Date().getTimezoneOffset() * 6e4); return d.toISOString().slice(0, 10); }
+function dataBR(iso) { const [a, m, d] = iso.split("-"); return d + "/" + m + "/" + a; }
+function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+
+async function chamar(acao, dados) {
+  const t0 = performance.now();
+  const r = await fetch(API, { method: "POST", body: JSON.stringify({ pin: PIN, acao, dados: dados || {} }) });
+  if (!r.ok) throw new Error("O Google respondeu " + r.status);
+  const txt = await r.text();
+  let j; try { j = JSON.parse(txt); } catch (e) { throw new Error(txt.indexOf("<") === 0 ? "A planilha ainda não tem a porta nova (falta colar o Código.gs 5.9.7 e criar Nova versão)" : "Resposta inesperada"); }
+  return { j, ms: Math.round(performance.now() - t0) };
+}
+
+function telaPin(msg) {
+  app.innerHTML = `<div class="card"><h2>Entrar</h2><p class="aviso">Use o mesmo PIN do app atual.</p>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN"><p></p>
+    <button id="ok" style="width:100%">Entrar</button>${msg ? `<p class="ruim">${esc(msg)}</p>` : ""}</div>`;
+  $("#ok").onclick = async () => {
+    PIN = $("#pin").value.trim(); if (!PIN) return;
+    $("#ok").disabled = true; $("#ok").textContent = "Conferindo…";
+    try { const { j } = await chamar("login"); if (j && j.erro) { telaPin(j.erro); return; } try { localStorage.setItem("pb_pin", PIN); } catch (e) {} telaHoje(hojeISO()); }
+    catch (e) { telaPin(e.message); }
+  };
+}
+
+const tempos = [];
+async function telaHoje(data) {
+  app.innerHTML = `<div class="card"><div class="linha"><input id="dia" type="date" value="${data}"><button class="sec" id="prox" style="flex:0 0 auto">Próximo ›</button></div>
+    <p class="med" id="med">Buscando ${dataBR(data)} na planilha…</p></div><div class="card" id="lista"><p class="aviso">Carregando…</p></div>
+    <div class="card"><h2>Como está o teste</h2><p class="aviso" id="resumo">Troque o dia algumas vezes para medir.</p>
+    <button id="instalar" style="width:100%;margin-top:8px">📲 Instalar o app neste celular</button>
+    <p class="aviso">No iPhone: botão Compartilhar › Adicionar à Tela de Início.</p>
+    <button class="sec" id="sair" style="width:100%;margin-top:8px">Sair</button></div>`;
+  $("#dia").onchange = e => e.target.value && telaHoje(e.target.value);
+  $("#prox").onclick = () => { const d = new Date($("#dia").value + "T12:00:00"); d.setDate(d.getDate() + 1); telaHoje(d.toISOString().slice(0, 10)); };
+  $("#sair").onclick = () => { try { localStorage.removeItem("pb_pin"); } catch (e) {} PIN = ""; telaPin(); };
+  if (pedidoInstalar) $("#instalar").style.display = "block";
+  $("#instalar").onclick = async () => { if (!pedidoInstalar) return; pedidoInstalar.prompt(); pedidoInstalar = null; $("#instalar").style.display = "none"; };
+  try {
+    const { j, ms } = await chamar("hoje", { data });
+    if (j && j.erro) { if (j.erro === "PIN inválido") return telaPin(j.erro); throw new Error(j.erro); }
+    tempos.push(ms);
+    const lista = (j.lista || []);
+    $("#med").innerHTML = `${dataBR(data)} · <b>${lista.length}</b> atendimento(s) · resposta em <b class="${ms < 3000 ? "ok" : "ruim"}">${(ms / 1000).toFixed(1)} s</b>`;
+    $("#lista").innerHTML = lista.length ? lista.map(e => `<div class="item"><span class="hora">${esc(e.hora)}</span><span style="flex:1"><b>${esc(e.pet)}</b> (${esc(e.tutor)})<br><span class="aviso">${esc(e.servico)}</span></span><span class="st ${e.status === "concluido" ? "concluido" : e.status === "em andamento" || e.status === "andamento" ? "andamento" : ""}">${esc(e.status)}</span></div>`).join("") : `<p class="aviso">Nenhum atendimento neste dia.</p>`;
+    const media = tempos.reduce((a, b) => a + b, 0) / tempos.length;
+    $("#resumo").innerHTML = `${tempos.length} busca(s) · média <b>${(media / 1000).toFixed(1)} s</b> · mais rápida ${(Math.min(...tempos) / 1000).toFixed(1)} s.<br>Na versão 6.0 os dias ficam guardados no celular e a troca de dia não espera essa resposta.`;
+  } catch (e) {
+    $("#med").innerHTML = `<span class="ruim">Não conseguiu ler: ${esc(e.message)}</span>`;
+    $("#lista").innerHTML = `<p class="aviso">Tire um print desta tela e mande para o Claude.</p>`;
+  }
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+PIN ? telaHoje(hojeISO()) : telaPin();
+</script>
+</body>
+</html>
