@@ -1,5 +1,5 @@
 /* Guarda as telas do app no celular. Os dados da planilha nunca passam por aqui. */
-const VERSAO = 'ps-beta-1';
+const VERSAO = 'ps-beta-2';
 const ARQUIVOS = ['./', 'index.html', 'manifest.webmanifest', '../icon-192.png', '../icon-512.png', '../icon-180.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });
 self.addEventListener('activate', e => { e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSAO).map(k => caches.delete(k)))).then(() => self.clients.claim())); });
